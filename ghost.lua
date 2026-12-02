@@ -487,11 +487,12 @@ end
 ----- her hit box, and being shot at -----
 
 function lyHitSpawn()
-	local ents = Spawn("<body tags='lilyhit'><voxbox tags='invisible unbreakable' pos='-0.25 0 -0.25' size='5 12 5' color='0 0 0'/></body>",
+	local ents = Spawn("<body tags='lilyhit' dynamic='false'><voxbox tags='invisible unbreakable' pos='-0.25 0 -0.25' size='5 12 5' color='0 0 0'/></body>",
 		Transform(Vec(0, -600, 0)))
 	for _, e in ipairs(ents or {}) do
 		if GetEntityType(e) == "body" then
 			ly.hitBody = e
+			SetBodyDynamic(e, false)                                  -- (left dynamic, gravity built its speed to 100 m/s and bullets, fired after physics, passed under her: Dreadweaver 2026-12)
 			for _, s in ipairs(GetBodyShapes(e)) do
 				SetShapeCollisionFilter(s, LILY_LAYER, 0)
 				ly.hitShape = s
