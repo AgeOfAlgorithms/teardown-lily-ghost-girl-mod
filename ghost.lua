@@ -1184,7 +1184,7 @@ function lySpawnMenu()
 	local seen, marks = {}, {}
 	for _, b in ipairs(FindBodies("lilyspawn", true) or {}) do
 		seen[b] = true
-		if not ly.markT0[b] and markPlaced(b) then ly.markT0[b] = ly.T end
+		if not ly.markT0[b] and markPlaced(b) then ly.markT0[b] = ly.T; SetTag(b, "account") end   -- (prefab/spawner.lua then keeps quiet)
 		local t0 = ly.markT0[b]
 		if t0 then                                                    -- (nil: the spawn menu's preview - nothing yet)
 			local p = GetBodyTransform(b).pos
