@@ -27,6 +27,9 @@ A little girl is somewhere on this map. You may hear her before you see her: hum
 - She hunts, or she only scares.
 - Her whispers as faint text: shown or hidden.
 
+## Villagers, soldiers and Living Humans
+With [AI Villagers](https://steamcommunity.com/sharedfiles/filedetails/?id=3840579200) or [AI Squad](https://steamcommunity.com/sharedfiles/filedetails/?id=3849008457) running, she haunts, hunts and kills the villagers and soldiers the same way she does players. Punched or shot by any of them, she vanishes and is back near whoever did it. The same goes for the people of [Living Humans](https://steamcommunity.com/sharedfiles/filedetails/?id=3823255433) by Noobmaster69.
+
 ## Multiplayer
 The host turns it on under Global mods; the host's settings count. Whispers and jump scares go to one player only.
 

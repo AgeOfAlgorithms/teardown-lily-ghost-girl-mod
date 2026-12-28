@@ -5,6 +5,7 @@
 
 #include "ghostparts.lua"
 #include "ghostsounds.lua"
+#include "lhlink.lua"
 #include "ghost.lua"
 #include "ghostview.lua"
 

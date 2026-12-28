@@ -101,15 +101,19 @@ function lyPickPrey()
 end
 
 -- Villagers of Dunmarrow (villagers/mods/villagers/API.md) are prey like players: the string "vl:<id>" stands for one.
+-- The people of the Living Humans mod (lhlink.lua) are among them, "vl:lh_<n>".
 -- These helpers take either; the rest of her mind does not care which it hunts.
 local function isVl(p) return type(p) == "string" end
+local function lh(p) return isVl(p) and LHLink.is(p:sub(4)) and p:sub(4) or nil end
 local function vlKey(p, k) return "villagers.v." .. p:sub(4) .. "." .. k end
 
 local function alive(p)
+	if lh(p) then return LHLink.get(lh(p)) ~= nil end
 	if isVl(p) then return GetBool(vlKey(p, "alive")) and GetFloat(vlKey(p, "hp")) > 0 end
 	return p and p ~= 0 and IsPlayerValid(p) and GetPlayerHealth(p) > 0
 end
 local function feet(p)
+	if lh(p) then local h = LHLink.get(lh(p)); return h and VecCopy(h.feet) or VecCopy(ly.pos) end
 	if isVl(p) then return Vec(GetFloat(vlKey(p, "x")), GetFloat(vlKey(p, "y")), GetFloat(vlKey(p, "z"))) end
 	return GetPlayerTransform(p).pos
 end
@@ -124,13 +128,14 @@ end
 
 -- every living villager, as ids; refreshed four times a second
 function lyVlList()
-	if not ly or not GetBool("villagers.present") then return {} end
+	if not ly then return {} end
 	if ly.T < ly.vlListT then return ly.vlList end
 	ly.vlListT = ly.T + 0.25
 	local out = {}
-	for id in string.gmatch(GetString("villagers.list"), "[^,]+") do
+	for id in string.gmatch(GetBool("villagers.present") and GetString("villagers.list") or "", "[^,]+") do
 		if GetBool("villagers.v." .. id .. ".alive") and GetFloat("villagers.v." .. id .. ".hp") > 0 then out[#out + 1] = "vl:" .. id end
 	end
+	for _, h in ipairs(LHLink.list()) do if not h.carried then out[#out + 1] = "vl:" .. h.id end end
 	ly.vlList = out
 	return out
 end
@@ -209,6 +214,7 @@ function lySensePlayer(p, sight)
 	if d < (sight or SIGHT_R) and lyLos(h, e) then
 		if d < 6 or VecDot(rotY(Vec(0, 0, 1), ly.yaw), VecNormalize(VecSub(e, h))) > -0.2 then return true end
 	end
+	if lh(p) then local q = LHLink.get(lh(p)); return q ~= nil and q.noise >= 0.6 and d < HEAR_RUN + 6 end
 	if isVl(p) then                                                    -- a villager's noise (.noise 0..1: walking 0.3, talking 0.6, running 0.7, yelling 1)
 		return GetFloat(vlKey(p, "noise")) >= 0.6 and d < HEAR_RUN + 6
 	end
@@ -541,6 +547,22 @@ function lyHitScan()
 		end
 	end
 	if who ~= 0 then lyHit(who) end
+end
+
+-- villagers' blows and soldiers' shots (the user, 2026-12-27: she reacts to them the way she does to players): both come
+-- in the Villagers' strike ring, .by the villager's id ("sq_<id>": a soldier of the AI Squad)
+function lyStrikes()
+	local last = GetInt("villagers.strike.last")
+	if last < ly.strikeSeen then ly.strikeSeen = last end
+	local from = math.max(ly.strikeSeen + 1, last - 15)
+	ly.strikeSeen = last
+	for n = from, last do
+		local b = "villagers.strike." .. (n % 16) .. "."
+		if GetString(b .. "thing") == "lily" and ly.vis and ly.state ~= "kill" then
+			local by = GetString(b .. "by")
+			lyHit(by ~= "" and "vl:" .. by or 0)                     -- (she vanishes: the rest of the volley finds nothing)
+		end
+	end
 end
 
 -- shot or struck: no harm done. She is gone, and a moment later she is somewhere round whoever did it.
@@ -1076,6 +1098,25 @@ function lyStartKill(p)
 	lyPublish()
 end
 
+-- one of the Living Humans mod's people: the same, by that mod's own grip and bite
+local function lhKillTick()
+	local k = ly.kill
+	local id = lh(k.p)
+	if alive(k.p) and ly.T < k.stop then
+		LHLink.hold(id, "lily_1", VecAdd(k.hold, Vec(0, 1.35, 0)))
+		ly.pos = Vec(k.hold[1], k.hold[2], k.hold[3] + 0.75)
+		ly.yaw = 180
+		return
+	end
+	LHLink.hurt(id, 1, VecAdd(ly.pos, Vec(0, 0.9, 0)), "lily_1")
+	LHLink.drop(id)
+	ly.killCount = ly.killCount + 1
+	lyFx(0, "global", "laugh", math.random())
+	lyRestoreLights()
+	ly.targets = {}
+	lySleep(rnd(120, 300) * F())
+end
+
 -- a villager: she lifts them (villagers.carry), then the blow (villagers.hurt 100) - the players' kill without a camera
 local function vlKillTick()
 	local k = ly.kill
@@ -1099,6 +1140,7 @@ end
 function lyKillTick(dt)
 	local k = ly.kill
 	local p = k.p
+	if lh(p) then lhKillTick(); return end
 	if k.vl then vlKillTick(); return end
 	if IsPlayerValid(p) and GetPlayerHealth(p) > 0 and ly.T < k.stop then
 		SetPlayerVelocity(Vec(0, 0, 0), p)
@@ -1228,6 +1270,12 @@ LILY_VL_TELLS = {"You hear a child humming right by your ear, but nobody is ther
 -- them, a sound the neighbours hear. There is no apparition for them to be shown: the words are what they see.
 function lyHauntVillager(p)
 	local id = p:sub(4)
+	if lh(p) then                                                     -- (no private word there: the things about them, and a presence close by)
+		lyOmen(feet(p), 7, rnd(2, 4))
+		if math.random() < 0.6 then lyVoice(math.random() < 0.5 and "giggle" or "hum", feet(p), 1) end
+		ly.lhNear = {p = p, stop = ly.T + rnd(1.5, 3)}
+		return
+	end
 	if math.random() < 0.75 then SetString("villagers.tell." .. id, LILY_VL_TELLS[math.random(#LILY_VL_TELLS)]) end
 	if math.random() < 0.55 then lyOmen(feet(p), 7, rnd(2, 4)) end
 	if math.random() < 0.4 then
@@ -1283,6 +1331,28 @@ function lyVillagers()
 	if ly.state ~= "kill" then ly.vlKill = false end
 end
 
+-- the Living Humans mod's people see her and run or fight (they fear her little until she hunts); a blow or a bullet does
+-- to her what a player's does. Unseen, she is only a chill beside the one she haunts
+function lyLivingHumans()
+	local out = {}
+	local n = ly.lhNear
+	if n and (ly.T > n.stop or not alive(n.p)) then ly.lhNear = nil; n = nil end
+	if ly.vis and ly.only == 0 then
+		local hunting = ly.state == "hunt" or ly.state == "kill"
+		out[1] = {uid = "lily_1", pos = Vec(ly.pos[1], ly.pos[2] + 0.65, ly.pos[3]), size = 1.2, body = ly.hitBody, status = ly.state, threat = hunting and 1 or 0.35}
+	elseif n then
+		out[1] = {uid = "lily_1", pos = VecAdd(feet(n.p), Vec(0.8, 0.9, 0.8)), size = 1.2, status = "haunt", threat = 0.5, hidden = true}
+	end
+	LHLink.publish("lily", out)
+	local function points()
+		if not ly.vis or ly.state == "kill" then return {} end
+		return {{pos = Vec(ly.pos[1], ly.pos[2] + 0.35, ly.pos[3]), r = 0.45, ref = 1}, {pos = Vec(ly.pos[1], ly.pos[2] + 0.9, ly.pos[3]), r = 0.45, ref = 1}}
+	end
+	local function struck(_, _, by) if ly.vis and ly.state ~= "kill" then lyHit("vl:" .. by) end end
+	LHLink.swings(points, struck)
+	LHLink.shots(points, struck)
+end
+
 ----- callbacks -----
 
 function Ghost.serverInit()
@@ -1290,7 +1360,7 @@ function Ghost.serverInit()
 	if f < 1 or f > 3 then f = 2 end
 	ly = {T = 0, state = "dormant", pos = Vec(0, -600, 0), yaw = 0, vis = false, anim = "stand", face = 0, only = 0, look = 0, speed = 0,
 		seq = 0, pubT = 0, targets = {}, crumbs = {}, crumbAt = {}, crumbN = 0, dark = {}, float = {}, balls = {}, seen = {},
-		misses = 0, tries = 0, hits = 0, saidSeen = GetInt("proxchat.said.last"), killCount = 0, freq = f, kills = not GetBool("savegame.mod.nokill"), maskT = 0, crumbT = 0,
+		misses = 0, tries = 0, hits = 0, saidSeen = GetInt("proxchat.said.last"), strikeSeen = GetInt("villagers.strike.last"), killCount = 0, freq = f, kills = not GetBool("savegame.mod.nokill"), maskT = 0, crumbT = 0,
 		markT0 = {}, markN = 0, hourT = 0, hours = true, dayPass = false, vlT = 0, vlList = {}, vlListT = 0, vlKind = false, vlHunt = false, vlKill = false,
 		when = GetInt("savegame.mod.when")}
 	ly.wake = rnd(45, 110) * F()
@@ -1339,6 +1409,8 @@ function Ghost.serverTick(dt)
 	end
 	lyListen()
 	if ly.vis and ly.state ~= "kill" then lyHitScan() end
+	lyStrikes()
+	lyLivingHumans()
 	lyBlinkTick()
 	if ly.state == "dormant" then
 		if ly.T >= ly.wake then
